@@ -1,0 +1,1 @@
+{"version":3,"file":"rabbitmq.d.ts","sourceRoot":"","sources":["../../src/config/rabbitmq.ts"],"names":[],"mappings":"AACA,OAAO,KAAK,EAAE,OAAO,EAAE,MAAM,SAAS,CAAC;AASvC,wBAAsB,eAAe,CAAC,OAAO,SAAI,GAAG,OAAO,CAAC,OAAO,GAAG,IAAI,CAAC,CAgC1E;AAED,wBAAgB,UAAU,IAAI,OAAO,GAAG,IAAI,CAE3C"}

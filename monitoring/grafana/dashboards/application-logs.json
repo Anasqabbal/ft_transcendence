@@ -1,0 +1,104 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "title": "Logs by Service (over time)",
+      "type": "timeseries",
+      "datasource": "Elasticsearch",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "query": "*",
+          "bucketAggs": [
+            {
+              "type": "terms",
+              "field": "service.keyword",
+              "id": "3",
+              "settings": { "order": "desc", "size": "10", "orderBy": "_count" }
+            },
+            {
+              "type": "date_histogram",
+              "field": "timestamp",
+              "id": "2",
+              "settings": { "interval": "auto" }
+            }
+          ],
+          "metrics": [
+            { "type": "count", "id": "1" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Error Logs",
+      "type": "table",
+      "datasource": "Elasticsearch",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "query": "level:error",
+          "bucketAggs": [],
+          "metrics": [
+            {
+              "type": "logs",
+              "id": "1",
+              "settings": { "limit": "50" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Logs by Level",
+      "type": "piechart",
+      "datasource": "Elasticsearch",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 18 },
+      "targets": [
+        {
+          "query": "*",
+          "bucketAggs": [
+            {
+              "type": "terms",
+              "field": "level.keyword",
+              "id": "2",
+              "settings": { "order": "desc", "size": "10", "orderBy": "_count" }
+            }
+          ],
+          "metrics": [
+            { "type": "count", "id": "1" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Recent Logs",
+      "type": "table",
+      "datasource": "Elasticsearch",
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 18 },
+      "targets": [
+        {
+          "query": "*",
+          "bucketAggs": [],
+          "metrics": [
+            {
+              "type": "logs",
+              "id": "1",
+              "settings": { "limit": "100" }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 38,
+  "tags": ["logs", "elk"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "title": "Application Logs",
+  "uid": "app-logs"
+}

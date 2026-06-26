@@ -1,0 +1,393 @@
+networks:
+  ft-network:
+    driver: bridge
+
+volumes:
+  es_data:
+  waf_ssl:
+
+
+services:
+  vault:
+    image: hashicorp/vault:1.15
+    container_name: ft_vault
+    ports:
+      - "8200:8200"
+    environment:
+      - VAULT_DEV_ROOT_TOKEN_ID=root_token
+      - VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200
+    networks:
+      - ft-network
+    restart: unless-stopped
+    cap_add:
+      - IPC_LOCK
+
+  vault-init:
+    build: ./docker/vault
+    container_name: ft_vault_init
+    env_file:
+      - .env
+    command: [ "./init-vault.sh" ]
+    depends_on:
+      vault:
+        condition: service_started
+    networks:
+      - ft-network
+    restart: unless-stopped
+
+  waf:
+    build: ./docker/waf
+    container_name: ft_waf
+    ports:
+      - "8080:80"
+      - "8443:443"
+    environment:
+      - PARANOIA=2
+      - MODSEC_RULE_ENGINE=On
+      - ALLOWED_METHODS=GET HEAD POST OPTIONS PUT DELETE PATCH
+    depends_on:
+      nginx:
+        condition: service_started
+      vault-init:
+        condition: service_started
+    volumes:
+      - waf_ssl:/etc/nginx/ssl
+    networks:
+      - ft-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "https://localhost", "--insecure" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  nginx:
+    build: ./docker/nginx
+    container_name: ft_nginx
+    expose:
+      - "80"
+    volumes:
+      - ./public/uploads:/app/uploads
+    networks:
+      - ft-network
+    depends_on:
+      - frontend
+      - uno-game-service
+      - user-service
+      - chat-service
+      - tic-tac-toe-service
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: ft_rabbitmq
+    stop_grace_period: 30s
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    expose:
+      - "15692"
+    volumes:
+      - ./docker/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    networks:
+      - ft-network
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_DEFAULT_USER}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_DEFAULT_PASS}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        - NEXT_PUBLIC_INTRA_URL_CL=${NEXT_PUBLIC_INTRA_URL_CL}
+        - NEXT_PUBLIC_URL=${NEXT_PUBLIC_URL}
+    container_name: ft_frontend
+    expose:
+      - "3000"
+    networks:
+      - ft-network
+    depends_on:
+      - rabbitmq
+    environment:
+      - AMQL_URL=${AMQL_URL}
+      - JWT_SECRET=${JWT_SECRET}
+      - USER_SERVICE_URL=${USER_SERVICE_URL}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  uno-game-service:
+    build:
+      context: ./backend/uno-game-service
+      dockerfile: Dockerfile
+    container_name: ft_uno_game
+    expose:
+      - "3001"
+    depends_on:
+      - rabbitmq
+    environment:
+      - AMQL_URL=${AMQL_URL}
+      - JWT_SECRET=${JWT_SECRET}
+    networks:
+      - ft-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  chat-service:
+    build:
+      context: ./backend/chat-service
+      dockerfile: Dockerfile
+    container_name: ft_chat_service
+    expose:
+      - "3002"
+    depends_on:
+      - rabbitmq
+    environment:
+      - AMQL_URL=${AMQL_URL}
+      - JWT_SECRET=${JWT_SECRET}
+    networks:
+      - ft-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: ./backend/user-service/server
+      dockerfile: Dockerfile
+    container_name: ft_user_service
+    expose:
+      - "4002"
+    env_file:
+      - .env
+    depends_on:
+      - rabbitmq
+    volumes:
+      - ./public/uploads:/app/uploads
+    environment:
+      - AMQL_URL=${AMQL_URL}
+      - PORT=${USER_SERVICE_PORT}
+      - JWT_SECRET=${JWT_SECRET}
+      - INTRA_UID=${INTRA_UID}
+      - INTRA_SECRET=${INTRA_SECRET}
+      - INTRA_CALLBACK=${INTRA_CALLBACK}
+    networks:
+      - ft-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  tic-tac-toe-service:
+    build:
+      context: ./backend/tic-tac-toe-service
+      dockerfile: Dockerfile
+    container_name: ft_tic_tac_toe
+    expose:
+      - "3003"
+    depends_on:
+      - rabbitmq
+    environment:
+      - AMQL_URL=${AMQL_URL}
+      - JWT_SECRET=${JWT_SECRET}
+    networks:
+      - ft-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  elasticsearch:
+    image: elasticsearch:8.11.0
+    container_name: ft_elasticsearch
+    stop_grace_period: 1m
+    profiles: [ monitoring ]
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=${ES_JAVA_OPTS}
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    networks:
+      - ft-network
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  logstash:
+    image: logstash:8.11.0
+    container_name: ft_logstash
+    profiles: [ monitoring ]
+    volumes:
+      - ./elk-config/logstash/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    environment:
+      - LS_JAVA_OPTS=${LS_JAVA_OPTS}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_DEFAULT_USER}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_DEFAULT_PASS}
+      - ELASTICSEARCH_HOSTS=${ELASTICSEARCH_HOSTS}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - ft-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  kibana:
+    image: kibana:8.11.0
+    container_name: ft_kibana
+    profiles: [ monitoring ]
+    environment:
+      - ELASTICSEARCH_HOSTS=${ELASTICSEARCH_HOSTS}
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - ft-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: ft_prometheus
+    profiles: [ monitoring ]
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - ft-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: ft_grafana
+    profiles: [ monitoring ]
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_USERS_ALLOW_ORG_CREATE=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      - GF_UNIFIED_ALERTING_ENABLED=true
+      - GF_ALERTING_ENABLED=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3010:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - ft-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.7.0
+    container_name: ft_node_exporter
+    profiles: [ monitoring ]
+    expose:
+      - "9100"
+    networks:
+      - ft-network
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.47.2
+    container_name: ft_cadvisor
+    profiles: [ monitoring ]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    expose:
+      - "8080"
+    networks:
+      - ft-network
+    restart: unless-stopped
+
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:0.11.0
+    container_name: ft_nginx_exporter
+    profiles: [ monitoring ]
+    command:
+      - '-nginx.scrape-uri=http://nginx:80/stub_status'
+    expose:
+      - "9113"
+    depends_on:
+      - nginx
+    networks:
+      - ft-network
+    restart: unless-stopped
