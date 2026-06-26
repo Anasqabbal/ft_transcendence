@@ -1,0 +1,11 @@
+node_modules
+.git
+backend
+elk-config
+monitoring
+docker
+.env
+Dockerfile.*
+docker-compose.yml
+Makefile
+README.md
