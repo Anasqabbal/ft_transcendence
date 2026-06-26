@@ -14,15 +14,19 @@
 ![Logging](https://img.shields.io/badge/Logging-ELK%20Stack-yellow)
 ![Security](https://img.shields.io/badge/Security-ModSecurity%20%2B%20Vault-red)
 
+![ft_transcendence Demo](ft_transcendence.gif)
+
 </div>
 
 ---
 
 ## Overview
 
-**ft_transcendence** is a full-stack, real-time multiplayer gaming platform built with a microservices architecture. It is the final project of the 42 common core, challenging students to build a complete web application from scratch.
+**ft_transcendence** is a full-stack, real-time multiplayer gaming platform built with a microservices architecture. It is the capstone project of the 42 common core curriculum, challenging students to design, develop, and deploy a complete production-grade web application from scratch — covering frontend, backend, infrastructure, security, and observability.
 
-The platform allows users to register, authenticate, and play multiple games online against other players in real-time. It features three distinct games — **UNO**, **Tic-Tac-Toe**, and **Liar's Bar** — all playable in multiplayer mode via WebSockets. Users can chat, add friends, block players, view leaderboards, track match history, and customize their profiles.
+The platform allows users to register (via email/password or 42 Intra OAuth 2.0), authenticate with JWT-based session management, and play multiple games online against other players in real-time. It features three distinct games — **UNO** (2–4 players), **Tic-Tac-Toe** (2 players), and **Liar's Bar** (2–4 players) — all powered by WebSocket connections through Socket.IO for low-latency, bi-directional game state synchronization. Beyond gameplay, users can engage through a real-time chat system with private messaging, friend management, player blocking, and in-game invite notifications. The platform tracks per-game statistics, maintains match history, calculates player rankings through a gamification system (levels, points, and ranks), and displays competitive leaderboards.
+
+Under the hood, the backend is decomposed into **5 independent microservices** (User, UNO, Chat, Tic-Tac-Toe, Liar's Bar), each with its own SQLite database, communicating asynchronously via **RabbitMQ** message queues. All traffic is routed through a **ModSecurity WAF** with OWASP rules into an internal **Nginx** reverse proxy. Secrets (JWT keys, SSL certificates, service credentials) are centrally managed by **HashiCorp Vault**. The entire stack is containerized and orchestrated with **Docker Compose**, with full observability provided by an **ELK stack** (Elasticsearch, Logstash, Kibana) for centralized logging and **Prometheus + Grafana** for real-time metrics and alerting.
 
 ### Key Features
 
